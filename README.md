@@ -27,7 +27,16 @@ cp .env.example .env
 uvicorn app.main:app --reload --port 8000
 ```
 
-Health check: `GET http://localhost:8000/health`
+Health check: `GET http://localhost:8000/health` — reports `degraded` when a
+Gemini key is set but the client could not be initialised.
+
+### Tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest
+```
 
 ### API
 
