@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/ChipGroup";
 import { ErrorModal } from "@/components/ui/ErrorModal";
 import { Loader } from "@/components/ui/Loader";
+import { Card, PageShell } from "@/components/ui/PageShell";
 import {
-  ApiError,
   Difficulty,
+  errorMessage,
   startInterview,
   Topic,
 } from "@/lib/api";
@@ -65,11 +66,12 @@ export function InterviewSetup() {
       });
       router.push("/interview");
     } catch (err) {
-      const message =
-        err instanceof ApiError
-          ? err.message
-          : "The server didn’t respond in time. Check your connection and try again.";
-      setError(message);
+      setError(
+        errorMessage(
+          err,
+          "The server didn’t respond in time. Check your connection and try again.",
+        ),
+      );
       setStarting(false);
     } finally {
       window.clearInterval(stepTimer);
@@ -77,9 +79,9 @@ export function InterviewSetup() {
   }
 
   return (
-    <div className="relative flex min-h-full flex-1 items-center justify-center px-6 py-10">
+    <PageShell className="relative">
       <BackgroundDots />
-      <div className="relative z-10 w-full max-w-[640px] rounded-[var(--radius-lg)] border border-border bg-surface p-8 shadow-[0_1px_2px_rgba(11,18,32,0.04)]">
+      <Card elevated className="relative z-10">
         {starting ? (
           <Loader
             title="Generating questions…"
@@ -131,7 +133,7 @@ export function InterviewSetup() {
             </Button>
           </div>
         )}
-      </div>
+      </Card>
 
       <ErrorModal
         open={Boolean(error)}
@@ -143,6 +145,6 @@ export function InterviewSetup() {
           void handleStart();
         }}
       />
-    </div>
+    </PageShell>
   );
 }

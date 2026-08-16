@@ -1,7 +1,7 @@
 "use client";
 
-import { motion } from "motion/react";
 import { ButtonHTMLAttributes, forwardRef, useState } from "react";
+import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
 
 type ButtonVariant = "primary" | "secondary";
@@ -51,11 +51,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         {...props}
       >
         {status === "loading" && (
-          <motion.span
-            className="inline-block size-4 rounded-full border-2 border-white/40 border-t-white"
-            animate={{ rotate: 360 }}
-            transition={{ repeat: Infinity, duration: 0.8, ease: "linear" }}
-            aria-hidden
+          <Spinner
+            className="size-4 border-white/40 border-t-white"
+            durationSeconds={0.8}
           />
         )}
         <span>{label}</span>

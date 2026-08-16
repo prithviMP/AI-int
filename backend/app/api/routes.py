@@ -15,10 +15,18 @@ from app.models.schemas import (
 )
 from app.services.llm_service import LLMServiceError, llm_service
 from app.store.memory import store
+from app.utils.scoring import percentage_of
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+def get_interview_or_404(interview_id: str) -> Interview:
+    interview = store.get(interview_id)
+    if interview is None:
+        raise HTTPException(status_code=404, detail="Interview not found")
+    return interview
 
 
 @router.post("/interview/start", response_model=StartInterviewResponse)
@@ -66,9 +74,7 @@ async def submit_answer(
     interview_id: str,
     body: AnswerRequest,
 ) -> AnswerResponse:
-    interview = store.get(interview_id)
-    if interview is None:
-        raise HTTPException(status_code=404, detail="Interview not found")
+    interview = get_interview_or_404(interview_id)
     if interview.status == "completed":
         raise HTTPException(status_code=400, detail="Interview already completed")
 
@@ -125,14 +131,12 @@ async def submit_answer(
 
 @router.get("/interview/{interview_id}/result", response_model=ResultResponse)
 async def get_result(interview_id: str) -> ResultResponse:
-    interview = store.get(interview_id)
-    if interview is None:
-        raise HTTPException(status_code=404, detail="Interview not found")
+    interview = get_interview_or_404(interview_id)
     if interview.status != "completed":
         raise HTTPException(status_code=400, detail="Interview not completed")
 
     total = len(interview.questions)
-    percentage = round((interview.score / total) * 100) if total else 0
+    percentage = percentage_of(interview.score, total)
 
     if interview.assessment is None:
         summaries = []
