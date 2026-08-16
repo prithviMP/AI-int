@@ -5,32 +5,32 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import router
 from app.config import get_settings
+from app.middleware.rate_limit import RateLimitMiddleware
 
 logging.basicConfig(level=logging.INFO)
 
 settings = get_settings()
 
-app = FastAPI(title="AI Interviewer API", version="0.1.0")
+app = FastAPI(
+    title="AI Interviewer API",
+    version="0.1.0",
+    docs_url=None if settings.is_production else "/docs",
+    redoc_url=None if settings.is_production else "/redoc",
+    openapi_url=None if settings.is_production else "/openapi.json",
+)
 
-origins = [
-    settings.frontend_url.rstrip("/"),
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-]
-# Deduplicate while preserving order
-seen: set[str] = set()
-allow_origins = []
-for o in origins:
-    if o not in seen:
-        seen.add(o)
-        allow_origins.append(o)
+app.add_middleware(
+    RateLimitMiddleware,
+    max_requests=settings.rate_limit_requests,
+    window_seconds=settings.rate_limit_window_seconds,
+)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allow_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=settings.allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
 
 app.include_router(router, prefix="/api")

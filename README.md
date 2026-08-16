@@ -68,8 +68,12 @@ Open [http://localhost:3000](http://localhost:3000).
 | `GEMINI_API_KEY` | No (mock if empty) | Google AI Studio key |
 | `LLM_API_KEY` | No | Fallback alias for the same key |
 | `LLM_MODEL` | No | Default `gemini-2.0-flash` |
-| `FRONTEND_URL` | Yes in prod | CORS origin (Vercel URL) |
-| `ENVIRONMENT` | No | `development` / `production` |
+| `FRONTEND_URL` | Yes in prod | Allowed CORS origin(s), comma-separated (Vercel URL) |
+| `ENVIRONMENT` | No | `development` / `production` — `production` disables `/docs`, `/redoc`, `/openapi.json` and drops localhost CORS origins |
+| `RATE_LIMIT_REQUESTS` | No | Requests per IP per window on `/api` (default `60`) |
+| `RATE_LIMIT_WINDOW_SECONDS` | No | Rate limit window (default `60`) |
+| `INTERVIEW_TTL_SECONDS` | No | In-memory interview expiry (default `3600`) |
+| `MAX_INTERVIEWS` | No | Max interviews retained in memory (default `1000`) |
 
 **Frontend**
 
