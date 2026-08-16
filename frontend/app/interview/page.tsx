@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorModal } from "@/components/ui/ErrorModal";
 import { ApiError, submitAnswer } from "@/lib/api";
 import {
+  SessionStorageError,
   clearSession,
   loadSession,
   saveResultId,
@@ -62,13 +63,14 @@ export default function InterviewPage() {
       setSession(next);
       setSelected(null);
     } catch (err) {
-      const message =
-        err instanceof ApiError ? err.message : "Failed to submit answer.";
       if (err instanceof ApiError && err.status === 404) {
         setMissing(true);
         clearSession();
+      } else if (err instanceof ApiError || err instanceof SessionStorageError) {
+        setError(err.message);
       } else {
-        setError(message);
+        console.error("Unexpected failure submitting answer", err);
+        setError("Failed to submit answer.");
       }
     } finally {
       setSubmitting(false);

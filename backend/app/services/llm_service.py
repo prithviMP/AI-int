@@ -3,6 +3,7 @@ import logging
 from typing import Any
 
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
 
 from app.config import Settings, get_settings
@@ -16,12 +17,35 @@ class LLMServiceError(Exception):
     pass
 
 
+# Failures worth a second attempt: malformed/unusable model output and
+# transient API errors. Anything else is a bug and must propagate.
+RETRYABLE_ERRORS = (
+    ValueError,
+    TypeError,
+    KeyError,
+    json.JSONDecodeError,
+    genai_errors.APIError,
+)
+
+
 class LLMService:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
         self._client: genai.Client | None = None
+        self.client_error: str | None = None
         if not self.settings.use_mock_llm:
-            self._client = genai.Client(api_key=self.settings.resolved_api_key)
+            try:
+                self._client = genai.Client(api_key=self.settings.resolved_api_key)
+            except Exception as exc:  # noqa: BLE001
+                # Never fail import: record the reason so requests can report it
+                # instead of silently degrading to the mock bank.
+                self.client_error = f"{type(exc).__name__}: {exc}"
+                logger.exception("Gemini client initialisation failed")
+
+    @property
+    def degraded(self) -> bool:
+        """True when a Gemini key is configured but the client is unusable."""
+        return not self.settings.use_mock_llm and self._client is None
 
     async def generate_questions(
         self,
@@ -33,6 +57,12 @@ class LLMService:
             logger.info("Using mock question bank (no GEMINI_API_KEY)")
             return build_mock_questions(number_of_questions)
 
+        if self._client is None:
+            raise LLMServiceError(
+                "Question service is unavailable: "
+                f"{self.client_error or 'Gemini client not initialised'}"
+            )
+
         last_error: Exception | None = None
         for attempt in range(2):
             try:
@@ -42,10 +72,12 @@ class LLMService:
                 return self._validate_questions(
                     raw, topic, difficulty, number_of_questions
                 )
-            except Exception as exc:  # noqa: BLE001
+            except RETRYABLE_ERRORS as exc:
                 last_error = exc
                 logger.warning(
-                    "Question generation attempt %s failed: %s", attempt + 1, exc
+                    "Question generation attempt %s failed",
+                    attempt + 1,
+                    exc_info=exc,
                 )
 
         raise LLMServiceError(
@@ -59,6 +91,12 @@ class LLMService:
         selected_answer: int,
         is_correct: bool,
     ) -> str:
+        if selected_answer < 0 or selected_answer >= len(question.options):
+            raise ValueError(
+                f"selected_answer {selected_answer} out of range for question "
+                f"{question.id} with {len(question.options)} options"
+            )
+
         if is_correct and question.explanation:
             base = f"Correct. {question.explanation}"
         elif not is_correct and question.explanation:
@@ -83,8 +121,10 @@ class LLMService:
             )
             text = await self._chat_text(prompt)
             return (text or base).strip()[:280]
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Feedback generation failed, using fallback: %s", exc)
+        except RETRYABLE_ERRORS as exc:
+            # Feedback is cosmetic: the stored explanation is a faithful
+            # fallback, so degrade instead of failing the answer submission.
+            logger.warning("Feedback generation failed, using fallback", exc_info=exc)
             return base[:280]
 
     async def generate_final_assessment(
@@ -98,8 +138,14 @@ class LLMService:
     ) -> Assessment:
         percentage = round((score / total) * 100) if total else 0
 
-        if self.settings.use_mock_llm or self._client is None:
+        if self.settings.use_mock_llm:
             return self._mock_assessment(topic, score, total, percentage)
+
+        if self._client is None:
+            raise LLMServiceError(
+                "Assessment service is unavailable: "
+                f"{self.client_error or 'Gemini client not initialised'}"
+            )
 
         last_error: Exception | None = None
         for attempt in range(2):
@@ -113,12 +159,17 @@ class LLMService:
                     answer_summaries=answer_summaries,
                 )
                 return self._validate_assessment(raw)
-            except Exception as exc:  # noqa: BLE001
+            except RETRYABLE_ERRORS as exc:
                 last_error = exc
-                logger.warning("Assessment attempt %s failed: %s", attempt + 1, exc)
+                logger.warning(
+                    "Assessment attempt %s failed", attempt + 1, exc_info=exc
+                )
 
-        logger.error("Assessment failed, using mock: %s", last_error)
-        return self._mock_assessment(topic, score, total, percentage)
+        logger.error("Assessment failed, falling back to heuristic summary")
+        fallback = self._mock_assessment(topic, score, total, percentage)
+        # Flag the degradation so callers do not present a canned summary as an
+        # AI-generated one.
+        return fallback.model_copy(update={"degraded": True})
 
     async def _generate(
         self,
@@ -127,7 +178,8 @@ class LLMService:
         temperature: float,
         json_mode: bool,
     ) -> str:
-        assert self._client is not None
+        if self._client is None:
+            raise LLMServiceError("Gemini client is not configured")
         config = types.GenerateContentConfig(
             temperature=temperature,
             response_mime_type="application/json" if json_mode else "text/plain",
