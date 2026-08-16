@@ -40,6 +40,16 @@ Health check: `GET http://localhost:8000/health`
 
 Correct answers never leave the server in question payloads.
 
+### Tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest
+```
+
+`pytest` runs the unit suite and prints a coverage report for `app/` (no Gemini key needed — the Gemini client is stubbed).
+
 ## Frontend
 
 ```bash
