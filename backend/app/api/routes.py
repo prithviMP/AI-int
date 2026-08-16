@@ -21,6 +21,14 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+def _persist(interview: Interview) -> None:
+    """Write back an interview, treating an expired entry as gone."""
+    try:
+        store.update(interview)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Interview not found") from exc
+
+
 @router.post("/interview/start", response_model=StartInterviewResponse)
 async def start_interview(body: InterviewStartRequest) -> StartInterviewResponse:
     try:
@@ -31,7 +39,9 @@ async def start_interview(body: InterviewStartRequest) -> StartInterviewResponse
         )
     except LLMServiceError as exc:
         logger.exception("LLM failed on start")
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=502, detail="Question generation is unavailable right now."
+        ) from exc
     except Exception as exc:  # noqa: BLE001
         logger.exception("Unexpected start failure")
         raise HTTPException(
@@ -102,7 +112,7 @@ async def submit_answer(
 
     if interview.current_question_index >= len(interview.questions):
         interview.status = "completed"
-        store.update(interview)
+        _persist(interview)
         return AnswerResponse(
             correct=is_correct,
             score=1 if is_correct else 0,
@@ -110,7 +120,7 @@ async def submit_answer(
             completed=True,
         )
 
-    store.update(interview)
+    _persist(interview)
     next_q = interview.questions[interview.current_question_index]
     return AnswerResponse(
         correct=is_correct,
@@ -152,7 +162,7 @@ async def get_result(interview_id: str) -> ResultResponse:
             total=total,
             answer_summaries=summaries,
         )
-        store.update(interview)
+        _persist(interview)
 
     return ResultResponse(
         score=interview.score,
