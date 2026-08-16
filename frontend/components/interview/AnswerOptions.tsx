@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@/lib/utils";
+import { cn, selectableSurface } from "@/lib/utils";
 
 const LETTERS = ["A", "B", "C", "D"] as const;
 
@@ -31,9 +31,7 @@ export function AnswerOptions({
             onClick={() => onSelect(index)}
             className={cn(
               "flex min-h-11 w-full items-start gap-3 rounded-[var(--radius-md)] border px-4 py-3 text-left transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60",
-              isSelected
-                ? "border-accent bg-accent-soft"
-                : "border-border bg-surface hover:bg-bg",
+              selectableSurface(isSelected),
             )}
           >
             <span className="font-mono text-sm font-medium text-muted">

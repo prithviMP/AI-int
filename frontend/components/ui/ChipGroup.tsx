@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@/lib/utils";
+import { cn, selectableSurface } from "@/lib/utils";
 
 type ChipGroupProps<T extends string | number> = {
   label: string;
@@ -44,9 +44,8 @@ export function ChipGroup<T extends string | number>({
               onClick={() => onChange(opt.value)}
               className={cn(
                 "min-h-11 rounded-[var(--radius-sm)] border px-3 py-2 text-sm font-medium transition-colors duration-150",
-                selected
-                  ? "border-accent bg-accent-soft text-ink"
-                  : "border-border bg-surface text-muted hover:bg-bg",
+                selectableSurface(selected),
+                selected ? "text-ink" : "text-muted",
               )}
             >
               {opt.label}

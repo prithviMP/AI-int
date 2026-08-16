@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "motion/react";
+import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
 
 type LoaderProps = {
@@ -27,12 +27,7 @@ export function Loader({
       role="status"
       aria-live="polite"
     >
-      <motion.div
-        className="size-8 rounded-full border-2 border-border border-t-accent"
-        animate={{ rotate: 360 }}
-        transition={{ repeat: Infinity, duration: 0.9, ease: "linear" }}
-        aria-hidden
-      />
+      <Spinner className="size-8 border-border border-t-accent" />
       <div className="space-y-1">
         <p className="text-base font-medium text-ink">{title}</p>
         {subtitle ? (

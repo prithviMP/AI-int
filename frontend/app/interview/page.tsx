@@ -5,7 +5,14 @@ import { useRouter } from "next/navigation";
 import { QuestionCard } from "@/components/interview/QuestionCard";
 import { Button } from "@/components/ui/Button";
 import { ErrorModal } from "@/components/ui/ErrorModal";
-import { ApiError, submitAnswer } from "@/lib/api";
+import { NoticeCard } from "@/components/ui/NoticeCard";
+import { Card, PageShell } from "@/components/ui/PageShell";
+import {
+  ApiError,
+  errorMessage,
+  isNotFound,
+  submitAnswer,
+} from "@/lib/api";
 import {
   clearSession,
   loadSession,
@@ -62,13 +69,11 @@ export default function InterviewPage() {
       setSession(next);
       setSelected(null);
     } catch (err) {
-      const message =
-        err instanceof ApiError ? err.message : "Failed to submit answer.";
-      if (err instanceof ApiError && err.status === 404) {
+      if (isNotFound(err)) {
         setMissing(true);
         clearSession();
       } else {
-        setError(message);
+        setError(errorMessage(err, "Failed to submit answer."));
       }
     } finally {
       setSubmitting(false);
@@ -77,35 +82,24 @@ export default function InterviewPage() {
 
   if (missing) {
     return (
-      <div className="flex min-h-full flex-1 items-center justify-center px-6 py-10">
-        <div className="w-full max-w-[640px] rounded-[var(--radius-lg)] border border-border bg-surface p-8 text-center">
-          <h1 className="font-display text-2xl font-semibold text-ink">
-            Interview not found
-          </h1>
-          <p className="mt-2 text-sm text-muted">
-            This session may have expired or the server restarted.
-          </p>
-          <div className="mt-6">
-            <Button type="button" onClick={() => router.push("/")}>
-              Back to setup
-            </Button>
-          </div>
-        </div>
-      </div>
+      <NoticeCard
+        title="Interview not found"
+        message="This session may have expired or the server restarted."
+      />
     );
   }
 
   if (!session) {
     return (
-      <div className="flex min-h-full flex-1 items-center justify-center px-6 py-10">
+      <PageShell>
         <p className="text-sm text-muted">Loading interview…</p>
-      </div>
+      </PageShell>
     );
   }
 
   return (
-    <div className="flex min-h-full flex-1 items-center justify-center px-6 py-10">
-      <div className="w-full max-w-[640px] rounded-[var(--radius-lg)] border border-border bg-surface p-6 shadow-[0_1px_2px_rgba(11,18,32,0.04)] sm:p-8">
+    <PageShell>
+      <Card elevated className="p-6 sm:p-8">
         <QuestionCard
           questionNumber={session.questionNumber}
           totalQuestions={session.totalQuestions}
@@ -128,7 +122,7 @@ export default function InterviewPage() {
             Submit answer
           </Button>
         </div>
-      </div>
+      </Card>
 
       <ErrorModal
         open={Boolean(error)}
@@ -140,6 +134,6 @@ export default function InterviewPage() {
           void handleSubmit();
         }}
       />
-    </div>
+    </PageShell>
   );
 }

@@ -8,6 +8,9 @@ from google.genai import types
 from app.config import Settings, get_settings
 from app.models.schemas import Assessment, Question
 from app.services.mock_bank import build_mock_questions
+from app.utils.retry import RetryExhausted, retry_async
+from app.utils.scoring import percentage_of
+from app.utils.text import clean_str, clean_str_list
 
 logger = logging.getLogger(__name__)
 
@@ -33,24 +36,20 @@ class LLMService:
             logger.info("Using mock question bank (no GEMINI_API_KEY)")
             return build_mock_questions(number_of_questions)
 
-        last_error: Exception | None = None
-        for attempt in range(2):
-            try:
-                raw = await self._request_questions(
-                    topic, difficulty, number_of_questions
-                )
-                return self._validate_questions(
-                    raw, topic, difficulty, number_of_questions
-                )
-            except Exception as exc:  # noqa: BLE001
-                last_error = exc
-                logger.warning(
-                    "Question generation attempt %s failed: %s", attempt + 1, exc
-                )
+        async def attempt() -> list[Question]:
+            raw = await self._request_questions(topic, difficulty, number_of_questions)
+            return self._validate_questions(
+                raw, topic, difficulty, number_of_questions
+            )
 
-        raise LLMServiceError(
-            f"Failed to generate valid questions: {last_error}"
-        ) from last_error
+        try:
+            return await retry_async(
+                attempt, attempts=2, label="Question generation"
+            )
+        except RetryExhausted as exc:
+            raise LLMServiceError(
+                f"Failed to generate valid questions: {exc}"
+            ) from exc
 
     async def evaluate_answer_feedback(
         self,
@@ -96,29 +95,27 @@ class LLMService:
         total: int,
         answer_summaries: list[dict[str, Any]],
     ) -> Assessment:
-        percentage = round((score / total) * 100) if total else 0
+        percentage = percentage_of(score, total)
 
         if self.settings.use_mock_llm or self._client is None:
             return self._mock_assessment(topic, score, total, percentage)
 
-        last_error: Exception | None = None
-        for attempt in range(2):
-            try:
-                raw = await self._request_assessment(
-                    topic=topic,
-                    difficulty=difficulty,
-                    score=score,
-                    total=total,
-                    percentage=percentage,
-                    answer_summaries=answer_summaries,
-                )
-                return self._validate_assessment(raw)
-            except Exception as exc:  # noqa: BLE001
-                last_error = exc
-                logger.warning("Assessment attempt %s failed: %s", attempt + 1, exc)
+        async def attempt() -> Assessment:
+            raw = await self._request_assessment(
+                topic=topic,
+                difficulty=difficulty,
+                score=score,
+                total=total,
+                percentage=percentage,
+                answer_summaries=answer_summaries,
+            )
+            return self._validate_assessment(raw)
 
-        logger.error("Assessment failed, using mock: %s", last_error)
-        return self._mock_assessment(topic, score, total, percentage)
+        try:
+            return await retry_async(attempt, attempts=2, label="Assessment")
+        except RetryExhausted as exc:
+            logger.error("Assessment failed, using mock: %s", exc)
+            return self._mock_assessment(topic, score, total, percentage)
 
     async def _generate(
         self,
@@ -216,15 +213,15 @@ class LLMService:
         for i, item in enumerate(items):
             if not isinstance(item, dict):
                 raise ValueError("Invalid question item")
-            text = str(item.get("text", "")).strip()
+            text = clean_str(item.get("text", ""))
             options = item.get("options")
             correct = item.get("correctAnswer")
-            explanation = str(item.get("explanation", "")).strip()
+            explanation = clean_str(item.get("explanation", ""))
             if not text or not explanation:
                 raise ValueError("Empty text or explanation")
             if not isinstance(options, list) or len(options) != 4:
                 raise ValueError("Need exactly 4 options")
-            if any(not str(o).strip() for o in options):
+            if any(not clean_str(o) for o in options):
                 raise ValueError("Empty option")
             # Gemini sometimes returns floats/strings for indices
             if isinstance(correct, str) and correct.isdigit():
@@ -240,7 +237,7 @@ class LLMService:
                 Question(
                     id=i + 1,
                     text=text,
-                    options=[str(o).strip() for o in options],
+                    options=clean_str_list(options, drop_empty=False),
                     correctAnswer=correct,
                     explanation=explanation,
                 )
@@ -249,10 +246,10 @@ class LLMService:
         return questions
 
     def _validate_assessment(self, raw: dict[str, Any]) -> Assessment:
-        summary = str(raw.get("summary", "")).strip()
+        summary = clean_str(raw.get("summary", ""))
         strengths = raw.get("strengths")
         areas = raw.get("areasToImprove")
-        recommendation = str(raw.get("recommendation", "")).strip()
+        recommendation = clean_str(raw.get("recommendation", ""))
         if not summary or not recommendation:
             raise ValueError("Missing summary or recommendation")
         if not isinstance(strengths, list) or not strengths:
@@ -261,8 +258,8 @@ class LLMService:
             raise ValueError("Invalid areasToImprove")
         return Assessment(
             summary=summary,
-            strengths=[str(s).strip() for s in strengths if str(s).strip()],
-            areasToImprove=[str(a).strip() for a in areas if str(a).strip()],
+            strengths=clean_str_list(strengths),
+            areasToImprove=clean_str_list(areas),
             recommendation=recommendation,
         )
 

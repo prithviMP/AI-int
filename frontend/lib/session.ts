@@ -11,32 +11,48 @@ export type InterviewSession = {
   };
 };
 
-const KEY = "ai-interviewer-session";
+const SESSION_KEY = "ai-interviewer-session";
+const RESULT_ID_KEY = "ai-interviewer-result-id";
 
-export function saveSession(session: InterviewSession) {
-  if (typeof window === "undefined") return;
-  sessionStorage.setItem(KEY, JSON.stringify(session));
+function readItem(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  return sessionStorage.getItem(key);
 }
 
-export function loadSession(): InterviewSession | null {
-  if (typeof window === "undefined") return null;
-  const raw = sessionStorage.getItem(KEY);
+function writeItem(key: string, value: string) {
+  if (typeof window === "undefined") return;
+  sessionStorage.setItem(key, value);
+}
+
+function removeItem(key: string) {
+  if (typeof window === "undefined") return;
+  sessionStorage.removeItem(key);
+}
+
+function readJson<T>(key: string): T | null {
+  const raw = readItem(key);
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as InterviewSession;
+    return JSON.parse(raw) as T;
   } catch {
     return null;
   }
 }
 
+export function saveSession(session: InterviewSession) {
+  writeItem(SESSION_KEY, JSON.stringify(session));
+}
+
+export function loadSession(): InterviewSession | null {
+  return readJson<InterviewSession>(SESSION_KEY);
+}
+
 export function clearSession() {
-  if (typeof window === "undefined") return;
-  sessionStorage.removeItem(KEY);
+  removeItem(SESSION_KEY);
 }
 
 export function clearResultId() {
-  if (typeof window === "undefined") return;
-  sessionStorage.removeItem("ai-interviewer-result-id");
+  removeItem(RESULT_ID_KEY);
 }
 
 export function clearAllInterviewStorage() {
@@ -45,11 +61,9 @@ export function clearAllInterviewStorage() {
 }
 
 export function saveResultId(interviewId: string) {
-  if (typeof window === "undefined") return;
-  sessionStorage.setItem("ai-interviewer-result-id", interviewId);
+  writeItem(RESULT_ID_KEY, interviewId);
 }
 
 export function loadResultId(): string | null {
-  if (typeof window === "undefined") return null;
-  return sessionStorage.getItem("ai-interviewer-result-id");
+  return readItem(RESULT_ID_KEY);
 }
