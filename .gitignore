@@ -33,5 +33,8 @@ npm-debug.log*
 
 # Coverage / build
 coverage/
+.coverage
+backend/.coverage
+backend/htmlcov/
 dist/
 build/
