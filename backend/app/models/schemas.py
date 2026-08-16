@@ -49,6 +49,9 @@ class Assessment(BaseModel):
     strengths: list[str]
     areasToImprove: list[str]
     recommendation: str
+    # True when the assessment is a heuristic fallback because AI generation
+    # failed, so clients can label it instead of presenting it as generated.
+    degraded: bool = False
 
 
 class Interview(BaseModel):

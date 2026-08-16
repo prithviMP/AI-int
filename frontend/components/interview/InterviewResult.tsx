@@ -51,6 +51,13 @@ export function InterviewResult({ result }: InterviewResultProps) {
         </div>
       </div>
 
+      {result.assessment.degraded ? (
+        <p className="rounded-[var(--radius-md)] border border-border bg-bg px-4 py-3 text-sm text-warning">
+          AI assessment was unavailable, so this summary is generated from your
+          score alone.
+        </p>
+      ) : null}
+
       <p className="text-sm text-muted">{result.assessment.summary}</p>
 
       <section className="space-y-2">

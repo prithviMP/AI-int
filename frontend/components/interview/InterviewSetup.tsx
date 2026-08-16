@@ -13,7 +13,7 @@ import {
   startInterview,
   Topic,
 } from "@/lib/api";
-import { saveSession } from "@/lib/session";
+import { SessionStorageError, saveSession } from "@/lib/session";
 
 const TOPICS: Topic[] = [
   "DSA",
@@ -65,10 +65,13 @@ export function InterviewSetup() {
       });
       router.push("/interview");
     } catch (err) {
-      const message =
-        err instanceof ApiError
-          ? err.message
-          : "The server didn’t respond in time. Check your connection and try again.";
+      let message =
+        "The server didn’t respond in time. Check your connection and try again.";
+      if (err instanceof ApiError || err instanceof SessionStorageError) {
+        message = err.message;
+      } else {
+        console.error("Unexpected failure starting interview", err);
+      }
       setError(message);
       setStarting(false);
     } finally {

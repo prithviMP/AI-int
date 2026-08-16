@@ -13,6 +13,7 @@ export default function ResultPage() {
   const [result, setResult] = useState<ResultResponse | null>(null);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const id = loadResultId();
@@ -33,12 +34,11 @@ export default function ResultPage() {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 404) {
           setMissing(true);
+        } else if (err instanceof ApiError) {
+          setError(err.message);
         } else {
-          setError(
-            err instanceof ApiError
-              ? err.message
-              : "Failed to load interview result.",
-          );
+          console.error("Unexpected failure loading interview result", err);
+          setError("Failed to load interview result.");
         }
       }
     })();
@@ -46,7 +46,7 @@ export default function ResultPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   if (missing) {
     return (
@@ -76,8 +76,23 @@ export default function ResultPage() {
             Couldn’t load result
           </h1>
           <p className="mt-2 text-sm text-muted">{error}</p>
-          <div className="mt-6">
-            <Button type="button" onClick={() => router.push("/")}>
+          <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
+            <Button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setAttempt((a) => a + 1);
+              }}
+              className="sm:w-auto"
+            >
+              Try again
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => router.push("/")}
+              className="sm:w-auto"
+            >
               Back to setup
             </Button>
           </div>
